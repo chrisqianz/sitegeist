@@ -1,6 +1,6 @@
 import { Button } from "@mariozechner/mini-lit/dist/Button.js";
 import { getProviders } from "@mariozechner/pi-ai";
-import { getAppStorage, SettingsTab } from "@mariozechner/pi-web-ui";
+import { CustomProviderDialog, getAppStorage, SettingsTab } from "@mariozechner/pi-web-ui";
 import { html, type TemplateResult } from "lit";
 import { Toast } from "../components/Toast.js";
 import {
@@ -21,7 +21,6 @@ const PROVIDER_KEY_MAP: Record<OAuthProviderId, string> = {
 	"google-gemini-cli": "google-gemini-cli",
 };
 
-// Providers to hide from the API key list (OAuth-only or irrelevant for browser use)
 const HIDDEN_PROVIDERS = new Set([
 	"amazon-bedrock",
 	"azure-openai-responses",
@@ -184,9 +183,54 @@ export class ApiKeysOAuthTab extends SettingsTab {
 		`;
 	}
 
+	private openCustomProviderDialog(type?: string) {
+		CustomProviderDialog.open(undefined, type as any, () => {
+			Toast.success("Provider added");
+			this.requestUpdate();
+		});
+	}
+
+	private renderCustomProvidersSection(): TemplateResult {
+		return html`
+			<div class="flex flex-col gap-4">
+				<div>
+					<h3 class="text-sm font-semibold text-foreground mb-2">Custom Providers</h3>
+					<p class="text-sm text-muted-foreground mb-4">
+						Add OpenAI-compatible API servers (Ollama, LM Studio, etc.).
+					</p>
+				</div>
+
+				<div class="grid grid-cols-2 gap-3">
+					${Button({
+						variant: "outline",
+						onClick: () => this.openCustomProviderDialog("ollama"),
+						children: "Add Ollama",
+					})}
+					${Button({
+						variant: "outline",
+						onClick: () => this.openCustomProviderDialog("lmstudio"),
+						children: "Add LM Studio",
+					})}
+					${Button({
+						variant: "outline",
+						onClick: () => this.openCustomProviderDialog("openai-completions"),
+						children: "Add OpenAI Compat",
+					})}
+					${Button({
+						variant: "outline",
+						onClick: () => this.openCustomProviderDialog("openai-responses"),
+						children: "Add OpenAI Responses",
+					})}
+				</div>
+			</div>
+		`;
+	}
+
 	render(): TemplateResult {
 		return html`
 			<div class="flex flex-col gap-8">
+				${this.renderCustomProvidersSection()}
+				<div class="border-t border-border"></div>
 				${this.renderOAuthSection()}
 				<div class="border-t border-border"></div>
 				${this.renderApiKeysSection()}
