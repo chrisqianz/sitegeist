@@ -16,6 +16,7 @@ import {
 	createStreamFn,
 	ModelSelector,
 	ProxyTab,
+	ProvidersModelsTab,
 	SettingsDialog,
 	// PersistentStorageDialog,
 	setAppStorage,
@@ -170,12 +171,25 @@ async function getProvidersWithKeys(): Promise<string[]> {
 		const key = await storage.providerKeys.get(provider);
 		if (key) result.push(provider);
 	}
+
+	// Also include custom provider names
+	const customProviders = await storage.customProviders.getAll();
+	for (const cp of customProviders) {
+		if (!result.includes(cp.name)) {
+			result.push(cp.name);
+		}
+	}
+
 	return result;
 }
 
 async function hasAnyApiKey(): Promise<boolean> {
 	const providers = await storage.providerKeys.list();
-	return providers.length > 0;
+	if (providers.length > 0) return true;
+
+	// Also check custom providers
+	const customProviders = await storage.customProviders.getAll();
+	return customProviders.length > 0;
 }
 
 function openApiKeysDialog(): Promise<void> {
@@ -394,11 +408,24 @@ const createAgent = async (initialState?: Partial<AgentState>, shouldSave = true
 			return (await storage.settings.get<string>("proxy.url")) || undefined;
 		}),
 		getApiKey: async (provider: string) => {
+			// First check regular API keys
 			const stored = await storage.providerKeys.get(provider);
-			if (!stored) return undefined;
-			const proxyEnabled = await storage.settings.get<boolean>("proxy.enabled");
-			const proxyUrl = proxyEnabled ? (await storage.settings.get<string>("proxy.url")) || undefined : undefined;
-			return resolveApiKey(stored, provider, storage.providerKeys, proxyUrl);
+			if (stored) {
+				const proxyEnabled = await storage.settings.get<boolean>("proxy.enabled");
+				const proxyUrl = proxyEnabled ? (await storage.settings.get<string>("proxy.url")) || undefined : undefined;
+				return resolveApiKey(stored, provider, storage.providerKeys, proxyUrl);
+			}
+
+			// Then check custom providers
+			const customProviders = await storage.customProviders.getAll();
+			const customProvider = customProviders.find(
+				(cp) => cp.name === provider || cp.type === provider,
+			);
+			if (customProvider) {
+				return customProvider.apiKey || "";
+			}
+
+			return undefined;
 		},
 	});
 
@@ -462,6 +489,14 @@ const createAgent = async (initialState?: Partial<AgentState>, shouldSave = true
 			return chrome.runtime.getURL("sandbox.html");
 		},
 		onApiKeyRequired: async (provider: string) => {
+			// Check if it's a custom provider first - these don't need API keys
+			const customProviders = await storage.customProviders.getAll();
+			const isCustomProvider = customProviders.some(
+				(cp) => cp.name === provider || cp.type === provider,
+			);
+			if (isCustomProvider) {
+				return true;
+			}
 			return await ApiKeyOrOAuthDialog.prompt(provider);
 		},
 		onModelSelect: async () => {
@@ -703,6 +738,7 @@ const renderApp = () => {
 						onClick: () =>
 							SettingsDialog.open([
 								new ApiKeysOAuthTab(),
+								new ProvidersModelsTab(),
 								new CostsTab(),
 								new SkillsTab(),
 								new ProxyTab(),

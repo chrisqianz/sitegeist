@@ -42,9 +42,19 @@ export class ApiKeyOrOAuthDialog extends DialogBase {
 	override connectedCallback() {
 		super.connectedCallback();
 
-		// Poll for key existence
+		// Poll for key existence - check both regular providerKeys and customProviders
 		this.checkInterval = setInterval(async () => {
-			const hasKey = !!(await getAppStorage().providerKeys.get(this.provider));
+			const storage = getAppStorage();
+			
+			// Check regular API keys
+			let hasKey = !!(await storage.providerKeys.get(this.provider));
+			
+			// Also check custom providers
+			if (!hasKey) {
+				const customProviders = await storage.customProviders.getAll();
+				hasKey = customProviders.some((cp) => cp.name === this.provider);
+			}
+			
 			if (hasKey) {
 				if (this.checkInterval) clearInterval(this.checkInterval);
 				this.resolvePromise?.(true);
